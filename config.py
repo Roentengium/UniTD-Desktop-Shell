@@ -1,3 +1,7 @@
+import os
+
+CONFIG_DIR = os.path.expanduser("~/.config/unitd-shell")
+PINNED_FILE = os.path.join(CONFIG_DIR, "pinned.json")
 BAR_HEIGHT = 28
 DOCK_WIDTH = 56
 PINNED = ["firefox.desktop", "org.kde.dolphin.desktop", "org.kde.konsole.desktop"]

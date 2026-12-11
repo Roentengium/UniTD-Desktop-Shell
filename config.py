@@ -3,14 +3,17 @@ import os
 CONFIG_DIR = os.path.expanduser("~/.config/unitd-shell")
 PINNED_FILE = os.path.join(CONFIG_DIR, "pinned.json")
 BAR_HEIGHT = 28
-DOCK_WIDTH = 56
-PINNED = ["firefox.desktop", "org.kde.dolphin.desktop", "org.kde.konsole.desktop"]
+DOCK_WIDTH = 66
+PINNED = [""]
+
+#running CSS:     border-left: 3px solid #7aa2ff;
 
 CSS = b"""
 
  #topbar {
-    background-color: #2b2b2b;
-    
+    background-image: url('assets/topbar.png');
+    background-size: contain;
+
  }
  #topbar label {
     color: #f0f0f0;
@@ -19,12 +22,22 @@ CSS = b"""
 }
 
  #dock button.running {
-    border-left: 3px solid #7aa2ff;
+    min-width: 42px;
+    min-height: 42px;
+    background-image: url('assets/button.png');
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
     
  }
  
  #dock button.active {
-    background-image: none;
-    background-color: #4a4a4a;
+
 }
+
+ #dock {
+    background-image: url('assets/dock.png');
+    background-size: contain;
+ 
+ }
 """

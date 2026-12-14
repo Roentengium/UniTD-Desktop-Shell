@@ -191,7 +191,7 @@ class Dock(Gtk.Window):
     def on_clicked(self, button, launcher):
         
         # If no windows, launch one
-        
+        print("clicked:", [w.get_name() for w in launcher.windows], flush=True)
         if not launcher.windows:
             try:
                 launcher.info.launch([], None)
@@ -207,11 +207,12 @@ class Dock(Gtk.Window):
             
         # If there is exactly 1 window, focus or minimize it
         
-            window = launcher.windows[0]
-            if window is self.wnck_screen.get_active_window():
-                window.minimize()
-            else:
-                self.focus(window)
+        window = launcher.windows[0]
+        if window is self.wnck_screen.get_active_window():
+            window.minimize()
+        else:
+            self.focus(window)
+                #window.unminimize()
                 
     def on_realize(self, widget):
         geo = self.monitor_geo

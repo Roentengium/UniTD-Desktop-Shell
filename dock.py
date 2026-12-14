@@ -5,7 +5,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Wnck", "3.0")
 from gi.repository import Gtk, Gdk, GLib, Gio, Wnck
 
-from config import BAR_HEIGHT, DOCK_WIDTH, PINNED, CSS
+from config import BAR_HEIGHT, DOCK_WIDTH, DOCK_BORDER
 from xutil import set_strut
 from pinstore import load_pinned, save_pinned
 
@@ -66,7 +66,7 @@ def find_app_info(window):
 
 def load_app_info(desktop_id):
     try:
-        return Gio.DesktopAppInfo(desktop_id)
+        return Gio.DesktopAppInfo.new(desktop_id)
     except TypeError: # PyGObject throws this when .desktop doesn't exist
         return None
 
@@ -101,6 +101,7 @@ class Dock(Gtk.Window):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.add(box)
         self.box = box
+        box.set_margin_end(DOCK_BORDER)
         
         self.wnck_screen = Wnck.Screen.get_default()
         self.wnck_screen.force_update()
@@ -120,8 +121,8 @@ class Dock(Gtk.Window):
         self.wnck_screen.connect("window-closed", self.refresh)
         self.wnck_screen.connect("active-window-changed", self.refresh)
         self.refresh() # rebuilds everything as opposed to tracking each event separately
-        
-        
+     
+
     def make_launcher(self, info, desktop_id, pinned, window=None): 
         if info is not None:
             image = Gtk.Image.new_from_gicon(info.get_icon(), Gtk.IconSize.DND)
@@ -137,9 +138,11 @@ class Dock(Gtk.Window):
         button = Gtk.Button()
         button.add(image)
         button.set_relief(Gtk.ReliefStyle.NONE)
+        button.set_halign(Gtk.Align.CENTER)
         button.set_tooltip_text(name)
         
         launcher = Launcher(info, desktop_id, keys, button, pinned)
+        launcher.name = name
         self.enable_drag(button, launcher)
         button.connect("clicked", self.on_clicked, launcher) # Allows button to remember what app it launches
         button.connect("button-press-event", self.on_button_press, launcher)
@@ -163,9 +166,6 @@ class Dock(Gtk.Window):
                 self.add_temporary(w)
             else:
                 launcher.windows.append(w)
-            
-        else:
-            self.add_temporary(w) # no launcher claimed it
         
         # 2. Remove unpinned launchers with no windows left
         for launcher in list(self.launchers):
@@ -177,7 +177,11 @@ class Dock(Gtk.Window):
         for launcher in self.launchers:
             set_class(launcher.button, "running", len(launcher.windows) > 0)
             set_class(launcher.button, "active", active in launcher.windows)
-         
+            n = len(launcher.windows)
+            tip = f"{launcher.name} ({n})" if n > 1 else launcher.name 
+            launcher.button.set_tooltip_text(tip)
+        
+
     def focus(self, window):
         stamp = Gtk.get_current_event_time()
         if window.is_minimized():
@@ -185,23 +189,30 @@ class Dock(Gtk.Window):
         window.activate(stamp)
         
     def on_clicked(self, button, launcher):
-        ([(w.get_name(), w.is_minimized()) for w in launcher.windows])
+        
+        # If no windows, launch one
+        
         if not launcher.windows:
             try:
                 launcher.info.launch([], None)
             except GLib.Error as e:
-                print("launch failed:", e)
+                print("launch failed", e)
             return
-        active = self.wnck_screen.get_active_window()
-        if active in launcher.windows:
-            if len(launcher.windows) == 1:
-                active.minimize()
-            else:
-                i = launcher.windows.index(active)
-                self.focus(launcher.windows[(i + 1) % len(launcher.windows)])
-        else:
-            self.focus(launcher.windows[0])
         
+        # If 2 or more windows, show the list
+        
+        if len(launcher.windows) > 1:
+            self.show_window_list(button,launcher)
+            return
+            
+        # If there is exactly 1 window, focus or minimize it
+        
+            window = launcher.windows[0]
+            if window is self.wnck_screen.get_active_window():
+                window.minimize()
+            else:
+                self.focus(window)
+                
     def on_realize(self, widget):
         geo = self.monitor_geo
         left = geo.x + DOCK_WIDTH
@@ -232,6 +243,11 @@ class Dock(Gtk.Window):
             return False
         menu = Gtk.Menu()
         
+        if launcher.info is not None:
+            new = Gtk.MenuItem(label="New window")
+            new.connect("activate", self.on_new_window, launcher)
+            menu.append(new)
+        
         if launcher.desktop_id is None:
             pin = Gtk.MenuItem(label="Can't pin (no launcher found)")
             pin.set_sensitive(False)
@@ -259,7 +275,7 @@ class Dock(Gtk.Window):
     def on_toggle_pin (self, item, launcher):
         launcher.pinned = not launcher.pinned
         if launcher.pinned:
-            others = len([l for l in self.launcher if l.pinned]) - 1
+            others = len([l for l in self.launchers if l.pinned]) - 1
             self.move_launcher(launcher, others)
         else:
             self.save_pins()
@@ -311,16 +327,27 @@ class Dock(Gtk.Window):
     def on_drag_end(self, button, context):
         self.dragged = None
  
-# Apply CSS to dock
+    def show_window_list(self, button, launcher):
+        menu = Gtk.Menu()
+        for w in launcher.windows:
+            title = w.get_name()
+            if len(title) > 50:
+                title = title[:47] + "..."
+            if w.is_minimized():
+                title = "(min) " + title
+            item = Gtk.MenuItem(label=title)
+            item.connect("activate", self.on_pick_window, w)
+            menu.append(item)
+        menu.show_all()
+        menu.popup_at_widget(button, Gdk.Gravity.EAST, Gdk.Gravity.NORTH_WEST, None)
+    
+    def on_pick_window(self, item, window):
+        self.focus(window)
 
-provider = Gtk.CssProvider()
-provider.load_from_data(CSS)
-Gtk.StyleContext.add_provider_for_screen(
-    Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-)
+    def on_new_window(self, item, launcher):
+        try:
+            launcher.info.launch([], None)
+        except GLib.Error as e:
+            print("launch failed:", e)
+        
 
-
-#if __name__ == "__main__":
-#    d = Dock()
-#    d.show_all()
-#    Gtk.main()

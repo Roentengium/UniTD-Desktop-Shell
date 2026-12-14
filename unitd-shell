@@ -1,0 +1,15 @@
+#!/bin/bash
+#unitd-shell: start the UniTD Desktop Shell
+
+APPDIR="${UNITD_DIR:-$(dirname "$(readlink -f "$0")")}"
+
+# The shell needs an X11 session
+if [ -z "$DISPLAY" ]; then
+    echo "unitd-shell: no X11 display found (Wayland is not supported)" >&2
+    exit 1
+fi
+
+# Let Gio find flatpak apps' .desktop files
+export XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:/var/lib/flatpak/exports/share:$HOME/.local/share/flatpak/exports/share"
+
+exec python3 "$APPDIR/main.py" "$@"
